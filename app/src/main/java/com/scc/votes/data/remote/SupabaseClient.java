@@ -321,11 +321,11 @@ public class SupabaseClient {
     public String uploadCandidatePhoto(File localFile, String fileName, String accessToken) {
         if (!isConfigured() || localFile == null || !localFile.exists()) return "";
         try {
-            String objectPath = "candidates/" + fileName;
+            String uniqueName = System.currentTimeMillis() + "_" + fileName;
+            String objectPath = "candidates/" + uniqueName;
             Request.Builder reqBuilder = new Request.Builder()
                     .url(baseUrl() + "/storage/v1/object/candidate-photos/" + objectPath)
                     .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                    .addHeader("x-upsert", "true")
                     .post(RequestBody.create(localFile, MediaType.get("image/jpeg")));
             if (accessToken != null && !accessToken.isEmpty()) {
                 reqBuilder.addHeader("Authorization", "Bearer " + accessToken);

@@ -192,6 +192,8 @@ public class ElectionRepository {
 
             if (hasCloudSession() && NetworkUtils.isOnline(appContext)) {
                 String token = session.getAccessToken();
+                boolean updatedPhotoUrls = false;
+                int photoUploadFailures = 0;
                 for (PositionCategory cat : election.categories) {
                     for (Candidate cand : cat.candidates) {
                         if (cand.photoUrl != null && !cand.photoUrl.isEmpty()
@@ -200,16 +202,28 @@ public class ElectionRepository {
                             String publicUrl = supabase.uploadCandidatePhoto(local, cand.id + ".jpg", token);
                             if (!publicUrl.isEmpty()) {
                                 cand.photoUrl = publicUrl;
+                                updatedPhotoUrls = true;
+                            } else {
+                                // Never push an unreachable local phone path to Supabase
+                                cand.photoUrl = "";
+                                photoUploadFailures++;
                             }
                         }
                     }
                 }
+                if (updatedPhotoUrls) {
+                    db.saveDraftElection(election);
+                }
                 SupabaseClient.OpResult res = supabase.upsertElection(election, token);
                 if (res.success) {
-                    mainHandler.post(() -> callback.onResult(true, true,
-                            election.isLive()
-                                    ? "Published, locked & synced to Supabase Cloud!"
-                                    : "Draft saved & synced to Supabase Cloud!"));
+                    String baseMsg = election.isLive()
+                            ? "Published, locked & synced to Supabase Cloud!"
+                            : "Draft saved & synced to Supabase Cloud!";
+                    if (photoUploadFailures > 0) {
+                        baseMsg += " (" + photoUploadFailures + " photo upload failed)";
+                    }
+                    final String finalMsg = baseMsg;
+                    mainHandler.post(() -> callback.onResult(true, true, finalMsg));
                 } else {
                     mainHandler.post(() -> callback.onResult(true, false,
                             "Saved locally, cloud sync error: " + res.errorMessage));

@@ -6,7 +6,7 @@ A native **Java Android** mobile voting application built with **Material Design
 
 ## Download Android APK
 
-> **[Download SCC-VOTES-v1.2.0.apk (Direct Download — Live Online Sync)](https://github.com/Ralds-Es6/SCC-VOTING-APP/releases/latest/download/SCC-VOTES-v1.2.0.apk)**
+> **[Download SCC-VOTES-v1.2.1.apk (Direct Download — Live Online Sync)](https://github.com/Ralds-Es6/SCC-VOTING-APP/releases/latest/download/SCC-VOTES-v1.2.1.apk)**
 
 Or browse all releases on the [Releases Page](https://github.com/Ralds-Es6/SCC-VOTING-APP/releases).
 
@@ -17,9 +17,9 @@ Or browse all releases on the [Releases Page](https://github.com/Ralds-Es6/SCC-V
 
 ---
 
-## Demo Accounts (Pre-Seeded Offline Ready)
-- **Student Voter:** `jamie.reyes@scc.edu.ph` / `voter123`
-- **Election Admin:** `admin@scc.edu.ph` / `admin123`
+## Demo Accounts (Live Supabase Cloud)
+- **Student Voter:** `gerald.quinto@scc.edu.ph` / `voter1234`
+- **Election Admin:** `scc.admin@gmail.com` / `admin1234`
 
 ---
 
