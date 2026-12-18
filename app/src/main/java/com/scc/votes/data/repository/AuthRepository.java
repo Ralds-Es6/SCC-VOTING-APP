@@ -35,6 +35,7 @@ public class AuthRepository {
 
     public void login(String email, String password, AuthCallback callback) {
         executor.execute(() -> {
+            String remoteError = null;
             if (supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
                 SupabaseClient.AuthResult remote = supabase.signInWithEmail(email, password);
                 if (remote.success && remote.user != null) {
@@ -44,14 +45,17 @@ public class AuthRepository {
                     mainHandler.post(() -> callback.onSuccess(saved));
                     return;
                 }
+                remoteError = remote.errorMessage;
             }
-            // Local SQLite authentication (works 100% offline & in local demo mode)
+            // Local SQLite fallback (for offline mode or built-in local demo accounts)
             User localUser = db.authenticateLocalUser(email, password);
             if (localUser != null) {
                 session.saveSession(localUser, "");
                 mainHandler.post(() -> callback.onSuccess(localUser));
             } else {
-                mainHandler.post(() -> callback.onError("Invalid email or password."));
+                final String finalMsg = (remoteError != null && !remoteError.isEmpty())
+                        ? remoteError : "Invalid email or password.";
+                mainHandler.post(() -> callback.onError(finalMsg));
             }
         });
     }

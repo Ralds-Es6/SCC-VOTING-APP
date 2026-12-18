@@ -98,7 +98,9 @@ public class SupabaseClient {
                 if (!resp.isSuccessful()) {
                     return new AuthResult(false, null, null, parseSupabaseError(raw, "Invalid credentials."));
                 }
-                return parseAuthResponse(raw, "email");
+                AuthResult res = parseAuthResponse(raw, "email");
+                if (res.success && res.user != null) ensureProfileRow(res.user, res.accessToken);
+                return res;
             }
         } catch (Exception e) {
             return new AuthResult(false, null, null, e.getMessage());
@@ -126,7 +128,9 @@ public class SupabaseClient {
                 if (!resp.isSuccessful()) {
                     return new AuthResult(false, null, null, parseSupabaseError(raw, "Registration failed."));
                 }
-                return parseAuthResponse(raw, "email");
+                AuthResult res = parseAuthResponse(raw, "email");
+                if (res.success && res.user != null) ensureProfileRow(res.user, res.accessToken);
+                return res;
             }
         } catch (Exception e) {
             return new AuthResult(false, null, null, e.getMessage());
@@ -440,6 +444,24 @@ public class SupabaseClient {
 
     private String getStr(JsonObject o, String key) {
         return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsString() : "";
+    }
+
+    private void ensureProfileRow(User user, String accessToken) {
+        if (!isConfigured() || user == null || !isValidUuid(user.id)
+                || accessToken == null || accessToken.isEmpty()) return;
+        try {
+            JsonObject obj = new JsonObject();
+            obj.addProperty("id", user.id);
+            obj.addProperty("full_name", user.fullName != null ? user.fullName : user.email);
+            obj.addProperty("email", user.email.toLowerCase());
+            obj.addProperty("role", user.role != null ? user.role : "voter");
+            obj.addProperty("auth_provider", user.authProvider != null ? user.authProvider : "email");
+            Request req = baseRequest("/rest/v1/profiles", accessToken)
+                    .addHeader("Prefer", "resolution=ignore-duplicates")
+                    .post(RequestBody.create(gson.toJson(obj), JSON))
+                    .build();
+            try (Response ignored = httpClient.newCall(req).execute()) {}
+        } catch (IOException ignored) {}
     }
 
     private AuthResult parseAuthResponse(String raw, String provider) {

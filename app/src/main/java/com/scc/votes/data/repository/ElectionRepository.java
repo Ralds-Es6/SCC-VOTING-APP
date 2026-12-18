@@ -88,7 +88,14 @@ public class ElectionRepository {
                         "Compliance Rule: Admin accounts cannot cast votes."));
                 return;
             }
-            boolean onlineAndConfigured = supabase.isConfigured() && NetworkUtils.isOnline(appContext);
+            // Strict Immutability: Hard-block voting a second time in the same election
+            Map<String, String> existing = db.getUserVotesForElection(electionId, userId);
+            if (!existing.isEmpty()) {
+                mainHandler.post(() -> callback.onResult(false, false,
+                        "Integrity Rule: Your official ballot for this election is already cast and locked."));
+                return;
+            }
+            boolean onlineAndConfigured = hasCloudSession() && NetworkUtils.isOnline(appContext);
             // Save to SQLite immediately (is_synced = 0 first so nothing is lost if network fails)
             List<VoteRecord> saved = db.castBallotLocal(electionId, userId, categoryToCandidate, false);
             if (saved.isEmpty()) {

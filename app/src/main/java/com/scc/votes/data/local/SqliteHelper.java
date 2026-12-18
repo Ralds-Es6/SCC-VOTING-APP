@@ -552,17 +552,26 @@ public class SqliteHelper extends SQLiteOpenHelper {
 
     /**
      * Merges a live Supabase cloud snapshot into local SQLite while preserving
-     * any offline-queued votes (is_synced = 0) that haven't uploaded yet.
+     * ALL local votes (both unsynced and previously cast) so a voter's ballot
+     * can never be wiped or re-voted after submission.
      */
     public void mergeCloudSnapshot(List<Election> remoteElections, List<VoteRecord> remoteVotes) {
         if (remoteElections == null) return;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            // Preserve unsynced offline votes before refreshing tables
-            List<VoteRecord> unsyncedBackup = getPendingUnsyncedVotes();
+            // Backup ALL existing local votes before refreshing elections (avoids ON DELETE CASCADE wipe)
+            List<VoteRecord> localVotesBackup = new ArrayList<>();
+            try (Cursor vc = db.rawQuery(
+                    "SELECT id, election_id, category_id, candidate_id, user_id, cast_at, is_synced FROM votes", null)) {
+                while (vc.moveToNext()) {
+                    localVotesBackup.add(new VoteRecord(
+                            vc.getString(0), vc.getString(1), vc.getString(2),
+                            vc.getString(3), vc.getString(4), vc.getLong(5), vc.getInt(6) == 1));
+                }
+            }
 
-            // Replace elections/categories/candidates with authoritative cloud state
+            // Refresh elections/categories/candidates with authoritative cloud state
             db.delete("elections", null, null);
             for (Election e : remoteElections) {
                 insertElectionRaw(db, e.id, e.title, e.description, e.status,
@@ -575,7 +584,7 @@ public class SqliteHelper extends SQLiteOpenHelper {
                 }
             }
 
-            // Insert synced cloud votes
+            // 1. Insert authoritative cloud votes
             if (remoteVotes != null) {
                 for (VoteRecord v : remoteVotes) {
                     ContentValues cv = new ContentValues();
@@ -590,17 +599,19 @@ public class SqliteHelper extends SQLiteOpenHelper {
                 }
             }
 
-            // Restore any still-unsynced offline votes safely
-            for (VoteRecord v : unsyncedBackup) {
-                ContentValues cv = new ContentValues();
-                cv.put("id", v.id);
-                cv.put("election_id", v.electionId);
-                cv.put("category_id", v.categoryId);
-                cv.put("candidate_id", v.candidateId);
-                cv.put("user_id", v.userId);
-                cv.put("cast_at", v.castAt);
-                cv.put("is_synced", 0);
-                db.insertWithOnConflict("votes", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+            // 2. Restore any local votes (especially unsynced offline votes) safely
+            for (VoteRecord v : localVotesBackup) {
+                if (!v.isSynced) {
+                    ContentValues cv = new ContentValues();
+                    cv.put("id", v.id);
+                    cv.put("election_id", v.electionId);
+                    cv.put("category_id", v.categoryId);
+                    cv.put("candidate_id", v.candidateId);
+                    cv.put("user_id", v.userId);
+                    cv.put("cast_at", v.castAt);
+                    cv.put("is_synced", 0);
+                    db.insertWithOnConflict("votes", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                }
             }
 
             db.setTransactionSuccessful();
