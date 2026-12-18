@@ -549,4 +549,63 @@ public class SqliteHelper extends SQLiteOpenHelper {
         cv.put("is_synced", 1);
         db.update("votes", cv, "id=?", new String[]{voteId});
     }
+
+    /**
+     * Merges a live Supabase cloud snapshot into local SQLite while preserving
+     * any offline-queued votes (is_synced = 0) that haven't uploaded yet.
+     */
+    public void mergeCloudSnapshot(List<Election> remoteElections, List<VoteRecord> remoteVotes) {
+        if (remoteElections == null) return;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            // Preserve unsynced offline votes before refreshing tables
+            List<VoteRecord> unsyncedBackup = getPendingUnsyncedVotes();
+
+            // Replace elections/categories/candidates with authoritative cloud state
+            db.delete("elections", null, null);
+            for (Election e : remoteElections) {
+                insertElectionRaw(db, e.id, e.title, e.description, e.status,
+                        e.resultsReleased, e.createdBy, e.createdAt);
+                for (PositionCategory cat : e.categories) {
+                    insertCategoryRaw(db, cat.id, e.id, cat.name, cat.sortOrder);
+                    for (Candidate cand : cat.candidates) {
+                        insertCandidateRaw(db, cand.id, cat.id, cand.fullName, cand.partyTagline, cand.photoUrl);
+                    }
+                }
+            }
+
+            // Insert synced cloud votes
+            if (remoteVotes != null) {
+                for (VoteRecord v : remoteVotes) {
+                    ContentValues cv = new ContentValues();
+                    cv.put("id", v.id);
+                    cv.put("election_id", v.electionId);
+                    cv.put("category_id", v.categoryId);
+                    cv.put("candidate_id", v.candidateId);
+                    cv.put("user_id", v.userId);
+                    cv.put("cast_at", v.castAt);
+                    cv.put("is_synced", 1);
+                    db.insertWithOnConflict("votes", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                }
+            }
+
+            // Restore any still-unsynced offline votes safely
+            for (VoteRecord v : unsyncedBackup) {
+                ContentValues cv = new ContentValues();
+                cv.put("id", v.id);
+                cv.put("election_id", v.electionId);
+                cv.put("category_id", v.categoryId);
+                cv.put("candidate_id", v.candidateId);
+                cv.put("user_id", v.userId);
+                cv.put("cast_at", v.castAt);
+                cv.put("is_synced", 0);
+                db.insertWithOnConflict("votes", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+            }
+
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
 }

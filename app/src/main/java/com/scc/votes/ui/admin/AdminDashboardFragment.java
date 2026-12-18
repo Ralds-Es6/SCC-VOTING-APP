@@ -16,6 +16,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.google.android.material.tabs.TabLayout;
 import com.scc.votes.R;
@@ -29,6 +30,7 @@ public class AdminDashboardFragment extends Fragment {
     private ElectionRepository repo;
     private TextView tvKpiLive, tvKpiDrafts, tvKpiTotal, tvKpiVoters;
     private TabLayout tabLayoutStatus;
+    private SwipeRefreshLayout swipeAdmin;
     private LinearLayout containerElections;
     private String activeFilter = "all"; // all, draft, live, closed
 
@@ -49,7 +51,16 @@ public class AdminDashboardFragment extends Fragment {
         tvKpiTotal = view.findViewById(R.id.tvKpiTotal);
         tvKpiVoters = view.findViewById(R.id.tvKpiVoters);
         tabLayoutStatus = view.findViewById(R.id.tabLayoutAdminStatus);
+        swipeAdmin = view.findViewById(R.id.swipeAdmin);
         containerElections = view.findViewById(R.id.containerAdminElections);
+
+        swipeAdmin.setColorSchemeResources(R.color.scc_green, R.color.scc_gold);
+        swipeAdmin.setOnRefreshListener(() -> repo.syncPendingVotes((synced, rem, msg) -> {
+            if (!isAdded()) return;
+            swipeAdmin.setRefreshing(false);
+            renderElections();
+            Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show();
+        }));
 
         tabLayoutStatus.addTab(tabLayoutStatus.newTab().setText("All").setTag("all"));
         tabLayoutStatus.addTab(tabLayoutStatus.newTab().setText("Drafts").setTag(Election.STATUS_DRAFT));
@@ -74,6 +85,13 @@ public class AdminDashboardFragment extends Fragment {
     public void onResume() {
         super.onResume();
         renderElections();
+        if (repo.isCloudConfigured()) {
+            repo.syncPendingVotes((synced, rem, msg) -> {
+                if (isAdded() && synced) {
+                    renderElections();
+                }
+            });
+        }
     }
 
     private void renderElections() {

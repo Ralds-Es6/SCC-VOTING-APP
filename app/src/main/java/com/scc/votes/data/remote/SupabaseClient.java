@@ -2,6 +2,7 @@ package com.scc.votes.data.remote;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.scc.votes.BuildConfig;
@@ -11,8 +12,12 @@ import com.scc.votes.model.PositionCategory;
 import com.scc.votes.model.User;
 import com.scc.votes.model.VoteRecord;
 
+import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.MediaType;
@@ -238,6 +243,132 @@ public class SupabaseClient {
         } catch (IOException e) {
             return false;
         }
+    }
+
+    public String uploadCandidatePhoto(File localFile, String fileName, String accessToken) {
+        if (!isConfigured() || localFile == null || !localFile.exists()) return "";
+        try {
+            String token = (accessToken != null && !accessToken.isEmpty())
+                    ? accessToken : BuildConfig.SUPABASE_ANON_KEY;
+            String objectPath = "candidates/" + fileName;
+            Request req = new Request.Builder()
+                    .url(baseUrl() + "/storage/v1/object/candidate-photos/" + objectPath)
+                    .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
+                    .addHeader("Authorization", "Bearer " + token)
+                    .addHeader("x-upsert", "true")
+                    .post(RequestBody.create(localFile, MediaType.get("image/jpeg")))
+                    .build();
+            try (Response resp = httpClient.newCall(req).execute()) {
+                if (resp.isSuccessful()) {
+                    return baseUrl() + "/storage/v1/object/public/candidate-photos/" + objectPath;
+                }
+            }
+        } catch (IOException ignored) {}
+        return "";
+    }
+
+    public static class CloudSnapshot {
+        public final List<Election> elections = new ArrayList<>();
+        public final List<VoteRecord> votes = new ArrayList<>();
+    }
+
+    public CloudSnapshot fetchCloudSnapshot(String accessToken) {
+        if (!isConfigured()) return null;
+        try {
+            JsonArray electionsArr = getJsonArray("/rest/v1/elections?select=*&order=created_at.desc", accessToken);
+            JsonArray categoriesArr = getJsonArray("/rest/v1/categories?select=*&order=sort_order.asc", accessToken);
+            JsonArray candidatesArr = getJsonArray("/rest/v1/candidates?select=*", accessToken);
+            JsonArray votesArr = getJsonArray("/rest/v1/votes?select=*", accessToken);
+
+            if (electionsArr == null) return null;
+
+            CloudSnapshot snap = new CloudSnapshot();
+            Map<String, Election> electionMap = new HashMap<>();
+            Map<String, PositionCategory> catMap = new HashMap<>();
+
+            for (JsonElement el : electionsArr) {
+                JsonObject o = el.getAsJsonObject();
+                Election e = new Election(
+                        getStr(o, "id"),
+                        getStr(o, "title"),
+                        getStr(o, "description"),
+                        getStr(o, "status"),
+                        o.has("results_released") && !o.get("results_released").isJsonNull()
+                                && o.get("results_released").getAsBoolean(),
+                        getStr(o, "created_by"),
+                        System.currentTimeMillis()
+                );
+                snap.elections.add(e);
+                electionMap.put(e.id, e);
+            }
+
+            if (categoriesArr != null) {
+                for (JsonElement el : categoriesArr) {
+                    JsonObject o = el.getAsJsonObject();
+                    String electionId = getStr(o, "election_id");
+                    Election parent = electionMap.get(electionId);
+                    if (parent != null) {
+                        int order = o.has("sort_order") && !o.get("sort_order").isJsonNull()
+                                ? o.get("sort_order").getAsInt() : 0;
+                        PositionCategory cat = new PositionCategory(
+                                getStr(o, "id"), electionId, getStr(o, "name"), order);
+                        parent.categories.add(cat);
+                        catMap.put(cat.id, cat);
+                    }
+                }
+            }
+
+            if (candidatesArr != null) {
+                for (JsonElement el : candidatesArr) {
+                    JsonObject o = el.getAsJsonObject();
+                    String catId = getStr(o, "category_id");
+                    PositionCategory parent = catMap.get(catId);
+                    if (parent != null) {
+                        Candidate cand = new Candidate(
+                                getStr(o, "id"),
+                                catId,
+                                getStr(o, "full_name"),
+                                getStr(o, "party_tagline"),
+                                getStr(o, "photo_url")
+                        );
+                        parent.candidates.add(cand);
+                    }
+                }
+            }
+
+            if (votesArr != null) {
+                for (JsonElement el : votesArr) {
+                    JsonObject o = el.getAsJsonObject();
+                    snap.votes.add(new VoteRecord(
+                            getStr(o, "id"),
+                            getStr(o, "election_id"),
+                            getStr(o, "category_id"),
+                            getStr(o, "candidate_id"),
+                            getStr(o, "user_id"),
+                            System.currentTimeMillis(),
+                            true
+                    ));
+                }
+            }
+
+            return snap;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private JsonArray getJsonArray(String path, String accessToken) throws IOException {
+        Request req = baseRequest(path, accessToken).get().build();
+        try (Response resp = httpClient.newCall(req).execute()) {
+            if (!resp.isSuccessful() || resp.body() == null) return null;
+            String raw = resp.body().string();
+            JsonElement parsed = JsonParser.parseString(raw);
+            return parsed.isJsonArray() ? parsed.getAsJsonArray() : null;
+        }
+    }
+
+    private String getStr(JsonObject o, String key) {
+        return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsString() : "";
     }
 
     private AuthResult parseAuthResponse(String raw, String provider) {

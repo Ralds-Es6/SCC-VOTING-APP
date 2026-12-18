@@ -108,6 +108,13 @@ public class ResultsFragment extends Fragment {
     public void onResume() {
         super.onResume();
         loadResults();
+        if (repo.isCloudConfigured()) {
+            repo.syncPendingVotes((synced, rem, msg) -> {
+                if (isAdded() && synced) {
+                    loadResults();
+                }
+            });
+        }
     }
 
     private void loadResults() {

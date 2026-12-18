@@ -135,6 +135,13 @@ public class BallotFragment extends Fragment {
     public void onResume() {
         super.onResume();
         loadBallot();
+        if (repo.isCloudConfigured()) {
+            repo.syncPendingVotes((synced, remaining, msg) -> {
+                if (isAdded() && synced) {
+                    loadBallot();
+                }
+            });
+        }
     }
 
     private void loadBallot() {

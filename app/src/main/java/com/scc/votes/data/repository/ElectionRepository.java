@@ -6,11 +6,14 @@ import android.os.Looper;
 
 import com.scc.votes.data.local.SqliteHelper;
 import com.scc.votes.data.remote.SupabaseClient;
+import com.scc.votes.model.Candidate;
 import com.scc.votes.model.Election;
+import com.scc.votes.model.PositionCategory;
 import com.scc.votes.model.VoteRecord;
 import com.scc.votes.utils.NetworkUtils;
 import com.scc.votes.utils.SessionManager;
 
+import java.io.File;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -108,32 +111,56 @@ public class ElectionRepository {
         });
     }
 
+    /**
+     * Full 2-way offline-first sync:
+     * 1) Pushes any pending local votes (is_synced = 0) up to Supabase.
+     * 2) Pulls latest elections, candidates, and cast votes from Supabase into local SQLite.
+     */
     public void syncPendingVotes(SyncCallback callback) {
         executor.execute(() -> {
             List<VoteRecord> pending = db.getPendingUnsyncedVotes();
-            if (pending.isEmpty()) {
-                mainHandler.post(() -> callback.onComplete(true, 0, "All votes are up to date."));
-                return;
-            }
 
             if (!NetworkUtils.isOnline(appContext)) {
-                mainHandler.post(() -> callback.onComplete(false, pending.size(),
-                        "Offline — " + pending.size() + " vote(s) waiting for connection."));
+                String msg = pending.isEmpty()
+                        ? "Offline — showing cached local data."
+                        : "Offline — " + pending.size() + " vote(s) queued for sync.";
+                mainHandler.post(() -> callback.onComplete(false, pending.size(), msg));
                 return;
             }
 
-            if (supabase.isConfigured()) {
-                boolean ok = supabase.pushVotes(pending, session.getAccessToken());
-                if (ok) {
-                    for (VoteRecord v : pending) db.markVoteSynced(v.id);
-                    mainHandler.post(() -> callback.onComplete(true, 0, "Synced " + pending.size() + " vote(s) to Supabase."));
-                } else {
-                    mainHandler.post(() -> callback.onComplete(false, pending.size(), "Sync failed. Will retry later."));
-                }
-            } else {
-                // Local demo mode sync
+            if (!supabase.isConfigured()) {
+                // Local SQLite demo mode (no cloud keys configured yet)
                 for (VoteRecord v : pending) db.markVoteSynced(v.id);
-                mainHandler.post(() -> callback.onComplete(true, 0, "Synced " + pending.size() + " queued vote(s)."));
+                String msg = pending.isEmpty()
+                        ? "Up to date (Local SQLite Demo Mode)."
+                        : "Recorded " + pending.size() + " queued vote(s) locally.";
+                mainHandler.post(() -> callback.onComplete(true, 0, msg));
+                return;
+            }
+
+            // Step 1: Push pending offline votes to Supabase
+            int remaining = pending.size();
+            if (!pending.isEmpty()) {
+                boolean pushed = supabase.pushVotes(pending, session.getAccessToken());
+                if (pushed) {
+                    for (VoteRecord v : pending) db.markVoteSynced(v.id);
+                    remaining = 0;
+                }
+            }
+
+            // Step 2: Pull latest cloud snapshot (elections + categories + candidates + votes)
+            SupabaseClient.CloudSnapshot snap = supabase.fetchCloudSnapshot(session.getAccessToken());
+            if (snap != null) {
+                db.mergeCloudSnapshot(snap.elections, snap.votes);
+                final int finalRem = remaining;
+                String msg = finalRem == 0
+                        ? "Synced with Supabase Cloud!"
+                        : "Cloud refreshed (" + finalRem + " vote(s) still pending).";
+                mainHandler.post(() -> callback.onComplete(true, finalRem, msg));
+            } else {
+                final int finalRem = remaining;
+                mainHandler.post(() -> callback.onComplete(false, finalRem,
+                        "Could not reach Supabase. Showing cached local data."));
             }
         });
     }
@@ -141,7 +168,23 @@ public class ElectionRepository {
     public boolean saveDraftElection(Election election) {
         boolean saved = db.saveDraftElection(election);
         if (saved && supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
-            executor.execute(() -> supabase.upsertElection(election, session.getAccessToken()));
+            executor.execute(() -> {
+                // Upload any local gallery candidate photos to Supabase Storage first
+                String token = session.getAccessToken();
+                for (PositionCategory cat : election.categories) {
+                    for (Candidate cand : cat.candidates) {
+                        if (cand.photoUrl != null && !cand.photoUrl.isEmpty()
+                                && !cand.photoUrl.startsWith("http")) {
+                            File local = new File(cand.photoUrl);
+                            String publicUrl = supabase.uploadCandidatePhoto(local, cand.id + ".jpg", token);
+                            if (!publicUrl.isEmpty()) {
+                                cand.photoUrl = publicUrl;
+                            }
+                        }
+                    }
+                }
+                supabase.upsertElection(election, token);
+            });
         }
         return saved;
     }
