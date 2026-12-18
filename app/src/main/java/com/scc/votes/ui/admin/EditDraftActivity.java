@@ -375,15 +375,21 @@ public class EditDraftActivity extends AppCompatActivity {
     }
 
     private void persistAndFinish(Election e, boolean published) {
-        boolean ok = repo.saveDraftElection(e);
-        if (ok) {
-            Toast.makeText(this,
-                    published ? "Election published & ballot locked!" : "Draft saved!",
-                    Toast.LENGTH_SHORT).show();
-            finish();
-        } else {
-            Toast.makeText(this, "Cannot edit an already published election.", Toast.LENGTH_LONG).show();
-        }
+        View btnSave = findViewById(R.id.btnSaveDraft);
+        View btnPub = findViewById(R.id.btnPublishLock);
+        btnSave.setEnabled(false);
+        btnPub.setEnabled(false);
+        Toast.makeText(this, published ? "Publishing to cloud..." : "Saving draft...", Toast.LENGTH_SHORT).show();
+
+        repo.saveDraftElectionAsync(e, (localSaved, cloudSynced, message) -> {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            if (localSaved) {
+                finish();
+            } else {
+                btnSave.setEnabled(true);
+                btnPub.setEnabled(true);
+            }
+        });
     }
 
     private void confirmDeleteDraft() {

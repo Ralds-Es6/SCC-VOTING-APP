@@ -17,6 +17,28 @@ create table if not exists public.profiles (
     created_at timestamptz not null default now()
 );
 
+-- Auto-create profile row whenever a new user signs up via Email or Google OAuth
+create or replace function public.handle_new_user()
+returns trigger as $$
+begin
+    insert into public.profiles (id, full_name, email, role, auth_provider)
+    values (
+        new.id,
+        coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', new.email),
+        lower(new.email),
+        coalesce(new.raw_user_meta_data->>'role', 'voter'),
+        coalesce(new.raw_app_meta_data->>'provider', 'email')
+    )
+    on conflict (id) do nothing;
+    return new;
+end;
+$$ language plpgsql security definer;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+    after insert on auth.users
+    for each row execute function public.handle_new_user();
+
 -- 2. ELECTIONS (3-Stage Lifecycle: draft -> live -> closed + official results release)
 create table if not exists public.elections (
     id uuid primary key default gen_random_uuid(),

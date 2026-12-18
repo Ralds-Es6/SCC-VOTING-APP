@@ -70,8 +70,13 @@ public class ElectionRepository {
         return db.getUserCastElectionCount(userId);
     }
 
-    public boolean isCloudConfigured() {
-        return supabase.isConfigured();
+    public interface SaveCallback {
+        void onResult(boolean localSaved, boolean cloudSynced, String message);
+    }
+
+    public boolean hasCloudSession() {
+        String token = session.getAccessToken();
+        return supabase.isConfigured() && token != null && !token.isEmpty();
     }
 
     public void castOfficialBallot(String electionId, String userId,
@@ -128,12 +133,12 @@ public class ElectionRepository {
                 return;
             }
 
-            if (!supabase.isConfigured()) {
-                // Local SQLite demo mode (no cloud keys configured yet)
+            if (!supabase.isConfigured() || !hasCloudSession()) {
+                // Local SQLite demo mode (no Supabase JWT session) — do not wipe local data with cloud pull
                 for (VoteRecord v : pending) db.markVoteSynced(v.id);
-                String msg = pending.isEmpty()
+                String msg = !supabase.isConfigured()
                         ? "Up to date (Local SQLite Demo Mode)."
-                        : "Recorded " + pending.size() + " queued vote(s) locally.";
+                        : "Local Demo Account — sign in with a registered Supabase account to sync online.";
                 mainHandler.post(() -> callback.onComplete(true, 0, msg));
                 return;
             }
@@ -165,11 +170,20 @@ public class ElectionRepository {
         });
     }
 
-    public boolean saveDraftElection(Election election) {
-        boolean saved = db.saveDraftElection(election);
-        if (saved && supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
-            executor.execute(() -> {
-                // Upload any local gallery candidate photos to Supabase Storage first
+    public boolean isCloudConfigured() {
+        return supabase.isConfigured();
+    }
+
+    public void saveDraftElectionAsync(Election election, SaveCallback callback) {
+        executor.execute(() -> {
+            boolean saved = db.saveDraftElection(election);
+            if (!saved) {
+                mainHandler.post(() -> callback.onResult(false, false,
+                        "Cannot edit an already published election."));
+                return;
+            }
+
+            if (hasCloudSession() && NetworkUtils.isOnline(appContext)) {
                 String token = session.getAccessToken();
                 for (PositionCategory cat : election.categories) {
                     for (Candidate cand : cat.candidates) {
@@ -183,42 +197,55 @@ public class ElectionRepository {
                         }
                     }
                 }
-                supabase.upsertElection(election, token);
-            });
-        }
-        return saved;
+                SupabaseClient.OpResult res = supabase.upsertElection(election, token);
+                if (res.success) {
+                    mainHandler.post(() -> callback.onResult(true, true,
+                            election.isLive()
+                                    ? "Published, locked & synced to Supabase Cloud!"
+                                    : "Draft saved & synced to Supabase Cloud!"));
+                } else {
+                    mainHandler.post(() -> callback.onResult(true, false,
+                            "Saved locally, cloud sync error: " + res.errorMessage));
+                }
+            } else {
+                mainHandler.post(() -> callback.onResult(true, false,
+                        election.isLive()
+                                ? "Election published locally!"
+                                : "Draft saved locally!"));
+            }
+        });
     }
 
     public boolean publishElection(String electionId) {
         boolean updated = db.updateElectionStatus(electionId, Election.STATUS_LIVE);
-        if (updated && supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
-            Election e = db.getElectionById(electionId);
-            if (e != null) executor.execute(() -> supabase.upsertElection(e, session.getAccessToken()));
+        if (updated && hasCloudSession() && NetworkUtils.isOnline(appContext)) {
+            executor.execute(() -> supabase.updateElectionStatusRemote(
+                    electionId, Election.STATUS_LIVE, false, session.getAccessToken()));
         }
         return updated;
     }
 
     public boolean closeElection(String electionId) {
         boolean updated = db.updateElectionStatus(electionId, Election.STATUS_CLOSED);
-        if (updated && supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
-            Election e = db.getElectionById(electionId);
-            if (e != null) executor.execute(() -> supabase.upsertElection(e, session.getAccessToken()));
+        if (updated && hasCloudSession() && NetworkUtils.isOnline(appContext)) {
+            executor.execute(() -> supabase.updateElectionStatusRemote(
+                    electionId, Election.STATUS_CLOSED, false, session.getAccessToken()));
         }
         return updated;
     }
 
     public boolean releaseOfficialResults(String electionId) {
         boolean updated = db.releaseOfficialResults(electionId);
-        if (updated && supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
-            Election e = db.getElectionById(electionId);
-            if (e != null) executor.execute(() -> supabase.upsertElection(e, session.getAccessToken()));
+        if (updated && hasCloudSession() && NetworkUtils.isOnline(appContext)) {
+            executor.execute(() -> supabase.updateElectionStatusRemote(
+                    electionId, Election.STATUS_CLOSED, true, session.getAccessToken()));
         }
         return updated;
     }
 
     public boolean deleteElection(String electionId) {
         boolean deleted = db.deleteElection(electionId);
-        if (deleted && supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
+        if (deleted && hasCloudSession() && NetworkUtils.isOnline(appContext)) {
             executor.execute(() -> supabase.deleteElection(electionId, session.getAccessToken()));
         }
         return deleted;

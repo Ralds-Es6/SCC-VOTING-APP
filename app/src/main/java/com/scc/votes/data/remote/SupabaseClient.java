@@ -182,28 +182,50 @@ public class SupabaseClient {
         }
     }
 
-    public boolean upsertElection(Election election, String accessToken) {
-        if (!isConfigured())
-            return false;
+    public static class OpResult {
+        public final boolean success;
+        public final String errorMessage;
+
+        public OpResult(boolean success, String errorMessage) {
+            this.success = success;
+            this.errorMessage = errorMessage;
+        }
+    }
+
+    private boolean isValidUuid(String s) {
+        return s != null && s.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
+    }
+
+    public OpResult upsertElection(Election election, String accessToken) {
+        if (!isConfigured()) return new OpResult(false, "Supabase not configured");
+        if (accessToken == null || accessToken.isEmpty()) {
+            return new OpResult(false, "Sign in with your registered Supabase Admin account to sync online.");
+        }
         try {
+            // Step 1: Upsert as 'draft' first so our immutability trigger allows adding categories & candidates
+            String targetStatus = election.status != null ? election.status : Election.STATUS_DRAFT;
             JsonObject eObj = new JsonObject();
             eObj.addProperty("id", election.id);
             eObj.addProperty("title", election.title);
-            eObj.addProperty("description", election.description);
-            eObj.addProperty("status", election.status);
+            eObj.addProperty("description", election.description != null ? election.description : "");
+            eObj.addProperty("status", Election.STATUS_DRAFT);
             eObj.addProperty("results_released", election.resultsReleased);
-            if (election.createdBy != null)
+            if (isValidUuid(election.createdBy)) {
                 eObj.addProperty("created_by", election.createdBy);
+            }
 
             Request eReq = baseRequest("/rest/v1/elections", accessToken)
                     .addHeader("Prefer", "resolution=merge-duplicates")
                     .post(RequestBody.create(gson.toJson(eObj), JSON))
                     .build();
             try (Response eResp = httpClient.newCall(eReq).execute()) {
-                if (!eResp.isSuccessful())
-                    return false;
+                if (!eResp.isSuccessful()) {
+                    String err = eResp.body() != null ? eResp.body().string() : ("HTTP " + eResp.code());
+                    return new OpResult(false, parseSupabaseError(err, "Failed to save election (" + eResp.code() + ")"));
+                }
             }
 
+            // Step 2: Upsert categories & candidates while in 'draft'
             for (PositionCategory cat : election.categories) {
                 JsonObject cObj = new JsonObject();
                 cObj.addProperty("id", cat.id);
@@ -216,8 +238,10 @@ public class SupabaseClient {
                         .post(RequestBody.create(gson.toJson(cObj), JSON))
                         .build();
                 try (Response cResp = httpClient.newCall(cReq).execute()) {
-                    if (!cResp.isSuccessful())
-                        return false;
+                    if (!cResp.isSuccessful()) {
+                        String err = cResp.body() != null ? cResp.body().string() : ("HTTP " + cResp.code());
+                        return new OpResult(false, parseSupabaseError(err, "Failed to save category"));
+                    }
                 }
 
                 for (Candidate cand : cat.candidates) {
@@ -233,14 +257,45 @@ public class SupabaseClient {
                             .post(RequestBody.create(gson.toJson(candObj), JSON))
                             .build();
                     try (Response candResp = httpClient.newCall(candReq).execute()) {
-                        if (!candResp.isSuccessful())
-                            return false;
+                        if (!candResp.isSuccessful()) {
+                            String err = candResp.body() != null ? candResp.body().string() : ("HTTP " + candResp.code());
+                            return new OpResult(false, parseSupabaseError(err, "Failed to save candidate"));
+                        }
                     }
                 }
             }
-            return true;
+
+            // Step 3: Lock status to 'live' or 'closed' if requested
+            if (!Election.STATUS_DRAFT.equalsIgnoreCase(targetStatus)) {
+                return updateElectionStatusRemote(election.id, targetStatus, election.resultsReleased, accessToken);
+            }
+            return new OpResult(true, null);
         } catch (IOException e) {
-            return false;
+            return new OpResult(false, e.getMessage());
+        }
+    }
+
+    public OpResult updateElectionStatusRemote(String electionId, String status,
+                                               boolean resultsReleased, String accessToken) {
+        if (!isConfigured() || accessToken == null || accessToken.isEmpty()) {
+            return new OpResult(false, "Not authenticated with Supabase");
+        }
+        try {
+            JsonObject patch = new JsonObject();
+            patch.addProperty("status", status);
+            patch.addProperty("results_released", resultsReleased);
+            Request req = baseRequest("/rest/v1/elections?id=eq." + electionId, accessToken)
+                    .patch(RequestBody.create(gson.toJson(patch), JSON))
+                    .build();
+            try (Response resp = httpClient.newCall(req).execute()) {
+                if (!resp.isSuccessful()) {
+                    String err = resp.body() != null ? resp.body().string() : ("HTTP " + resp.code());
+                    return new OpResult(false, parseSupabaseError(err, "Status update failed"));
+                }
+                return new OpResult(true, null);
+            }
+        } catch (IOException e) {
+            return new OpResult(false, e.getMessage());
         }
     }
 
