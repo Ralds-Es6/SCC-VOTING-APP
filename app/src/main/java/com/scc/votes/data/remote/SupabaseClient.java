@@ -28,7 +28,8 @@ import okhttp3.Response;
 
 /**
  * Lightweight HTTPS client for Supabase Auth & PostgREST endpoints.
- * Falls back cleanly to local SQLite offline mode when SUPABASE_URL is empty or device is offline.
+ * Falls back cleanly to local SQLite offline mode when SUPABASE_URL is empty or
+ * device is offline.
  */
 public class SupabaseClient {
     private static final MediaType JSON = MediaType.get("application/json; charset=utf-8");
@@ -69,17 +70,21 @@ public class SupabaseClient {
     }
 
     private Request.Builder baseRequest(String path, String bearerToken) {
-        String token = (bearerToken != null && !bearerToken.isEmpty())
-                ? bearerToken : BuildConfig.SUPABASE_ANON_KEY;
-        return new Request.Builder()
+        Request.Builder builder = new Request.Builder()
                 .url(baseUrl() + path)
                 .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                .addHeader("Authorization", "Bearer " + token)
                 .addHeader("Content-Type", "application/json");
+        if (bearerToken != null && !bearerToken.isEmpty()) {
+            builder.addHeader("Authorization", "Bearer " + bearerToken);
+        } else if (BuildConfig.SUPABASE_ANON_KEY.startsWith("eyJ")) {
+            builder.addHeader("Authorization", "Bearer " + BuildConfig.SUPABASE_ANON_KEY);
+        }
+        return builder;
     }
 
     public AuthResult signInWithEmail(String email, String password) {
-        if (!isConfigured()) return new AuthResult(false, null, null, "Supabase not configured");
+        if (!isConfigured())
+            return new AuthResult(false, null, null, "Supabase not configured");
         try {
             JsonObject body = new JsonObject();
             body.addProperty("email", email);
@@ -101,7 +106,8 @@ public class SupabaseClient {
     }
 
     public AuthResult signUpWithEmail(String fullName, String email, String password) {
-        if (!isConfigured()) return new AuthResult(false, null, null, "Supabase not configured");
+        if (!isConfigured())
+            return new AuthResult(false, null, null, "Supabase not configured");
         try {
             JsonObject meta = new JsonObject();
             meta.addProperty("full_name", fullName);
@@ -128,7 +134,8 @@ public class SupabaseClient {
     }
 
     public AuthResult signInWithGoogleIdToken(String idToken) {
-        if (!isConfigured()) return new AuthResult(false, null, null, "Supabase not configured");
+        if (!isConfigured())
+            return new AuthResult(false, null, null, "Supabase not configured");
         try {
             JsonObject body = new JsonObject();
             body.addProperty("provider", "google");
@@ -150,7 +157,8 @@ public class SupabaseClient {
     }
 
     public boolean pushVotes(List<VoteRecord> votes, String accessToken) {
-        if (!isConfigured() || votes == null || votes.isEmpty()) return false;
+        if (!isConfigured() || votes == null || votes.isEmpty())
+            return false;
         try {
             JsonArray arr = new JsonArray();
             for (VoteRecord v : votes) {
@@ -175,7 +183,8 @@ public class SupabaseClient {
     }
 
     public boolean upsertElection(Election election, String accessToken) {
-        if (!isConfigured()) return false;
+        if (!isConfigured())
+            return false;
         try {
             JsonObject eObj = new JsonObject();
             eObj.addProperty("id", election.id);
@@ -183,14 +192,16 @@ public class SupabaseClient {
             eObj.addProperty("description", election.description);
             eObj.addProperty("status", election.status);
             eObj.addProperty("results_released", election.resultsReleased);
-            if (election.createdBy != null) eObj.addProperty("created_by", election.createdBy);
+            if (election.createdBy != null)
+                eObj.addProperty("created_by", election.createdBy);
 
             Request eReq = baseRequest("/rest/v1/elections", accessToken)
                     .addHeader("Prefer", "resolution=merge-duplicates")
                     .post(RequestBody.create(gson.toJson(eObj), JSON))
                     .build();
             try (Response eResp = httpClient.newCall(eReq).execute()) {
-                if (!eResp.isSuccessful()) return false;
+                if (!eResp.isSuccessful())
+                    return false;
             }
 
             for (PositionCategory cat : election.categories) {
@@ -205,7 +216,8 @@ public class SupabaseClient {
                         .post(RequestBody.create(gson.toJson(cObj), JSON))
                         .build();
                 try (Response cResp = httpClient.newCall(cReq).execute()) {
-                    if (!cResp.isSuccessful()) return false;
+                    if (!cResp.isSuccessful())
+                        return false;
                 }
 
                 for (Candidate cand : cat.candidates) {
@@ -221,7 +233,8 @@ public class SupabaseClient {
                             .post(RequestBody.create(gson.toJson(candObj), JSON))
                             .build();
                     try (Response candResp = httpClient.newCall(candReq).execute()) {
-                        if (!candResp.isSuccessful()) return false;
+                        if (!candResp.isSuccessful())
+                            return false;
                     }
                 }
             }
@@ -232,7 +245,8 @@ public class SupabaseClient {
     }
 
     public boolean deleteElection(String electionId, String accessToken) {
-        if (!isConfigured()) return false;
+        if (!isConfigured())
+            return false;
         try {
             Request req = baseRequest("/rest/v1/elections?id=eq." + electionId, accessToken)
                     .delete()
@@ -248,16 +262,18 @@ public class SupabaseClient {
     public String uploadCandidatePhoto(File localFile, String fileName, String accessToken) {
         if (!isConfigured() || localFile == null || !localFile.exists()) return "";
         try {
-            String token = (accessToken != null && !accessToken.isEmpty())
-                    ? accessToken : BuildConfig.SUPABASE_ANON_KEY;
             String objectPath = "candidates/" + fileName;
-            Request req = new Request.Builder()
+            Request.Builder reqBuilder = new Request.Builder()
                     .url(baseUrl() + "/storage/v1/object/candidate-photos/" + objectPath)
                     .addHeader("apikey", BuildConfig.SUPABASE_ANON_KEY)
-                    .addHeader("Authorization", "Bearer " + token)
                     .addHeader("x-upsert", "true")
-                    .post(RequestBody.create(localFile, MediaType.get("image/jpeg")))
-                    .build();
+                    .post(RequestBody.create(localFile, MediaType.get("image/jpeg")));
+            if (accessToken != null && !accessToken.isEmpty()) {
+                reqBuilder.addHeader("Authorization", "Bearer " + accessToken);
+            } else if (BuildConfig.SUPABASE_ANON_KEY.startsWith("eyJ")) {
+                reqBuilder.addHeader("Authorization", "Bearer " + BuildConfig.SUPABASE_ANON_KEY);
+            }
+            Request req = reqBuilder.build();
             try (Response resp = httpClient.newCall(req).execute()) {
                 if (resp.isSuccessful()) {
                     return baseUrl() + "/storage/v1/object/public/candidate-photos/" + objectPath;
@@ -374,9 +390,11 @@ public class SupabaseClient {
     private AuthResult parseAuthResponse(String raw, String provider) {
         JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
         String accessToken = root.has("access_token") && !root.get("access_token").isJsonNull()
-                ? root.get("access_token").getAsString() : "";
+                ? root.get("access_token").getAsString()
+                : "";
         JsonObject userObj = root.has("user") && root.get("user").isJsonObject()
-                ? root.getAsJsonObject("user") : root;
+                ? root.getAsJsonObject("user")
+                : root;
 
         String id = userObj.has("id") ? userObj.get("id").getAsString() : "";
         String email = userObj.has("email") ? userObj.get("email").getAsString() : "";
@@ -401,10 +419,14 @@ public class SupabaseClient {
     private String parseSupabaseError(String raw, String fallback) {
         try {
             JsonObject obj = JsonParser.parseString(raw).getAsJsonObject();
-            if (obj.has("error_description")) return obj.get("error_description").getAsString();
-            if (obj.has("msg")) return obj.get("msg").getAsString();
-            if (obj.has("message")) return obj.get("message").getAsString();
-        } catch (Exception ignored) {}
+            if (obj.has("error_description"))
+                return obj.get("error_description").getAsString();
+            if (obj.has("msg"))
+                return obj.get("msg").getAsString();
+            if (obj.has("message"))
+                return obj.get("message").getAsString();
+        } catch (Exception ignored) {
+        }
         return fallback;
     }
 }
