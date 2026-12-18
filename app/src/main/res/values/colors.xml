@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Southern City Colleges (SCC) Official Palette -->
+    <color name="scc_green">#1B5E20</color>
+    <color name="scc_green_dark">#124116</color>
+    <color name="scc_green_light">#2E7D32</color>
+    <color name="scc_mint">#E8F5E9</color>
+    <color name="scc_mint_border">#A5D6A7</color>
+
+    <color name="scc_gold">#EAB308</color>
+    <color name="scc_gold_dark">#A16207</color>
+    <color name="scc_gold_tint">#FEF9C3</color>
+    <color name="scc_gold_border">#FDE047</color>
+
+    <!-- Light Mode Material 3 Neutrals -->
+    <color name="bg_screen">#F8FAF8</color>
+    <color name="surface_white">#FFFFFF</color>
+    <color name="border_subtle">#E2E8E2</color>
+    <color name="badge_gray_bg">#F3F4F6</color>
+    <color name="badge_gray_text">#4B5563</color>
+
+    <color name="text_primary">#111827</color>
+    <color name="text_secondary">#4B5563</color>
+    <color name="text_muted">#6B7280</color>
+
+    <color name="danger_red">#DC2626</color>
+    <color name="danger_red_tint">#FEE2E2</color>
+    <color name="white">#FFFFFF</color>
+</resources>

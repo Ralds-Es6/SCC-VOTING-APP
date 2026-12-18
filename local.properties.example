@@ -1,0 +1,7 @@
+# Copy this file to local.properties and fill in your paths & keys
+sdk.dir=/path/to/Android/Sdk
+
+# Optional: Leave blank to run in Offline-First Local SQLite Demo Mode
+SUPABASE_URL=
+SUPABASE_ANON_KEY=
+GOOGLE_WEB_CLIENT_ID=

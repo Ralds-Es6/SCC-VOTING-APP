@@ -1,0 +1,19 @@
+# Gradle & Android Build Outputs
+.gradle/
+build/
+app/build/
+captures/
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Local environment & API keys (never commit secrets)
+local.properties
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+.DS_Store

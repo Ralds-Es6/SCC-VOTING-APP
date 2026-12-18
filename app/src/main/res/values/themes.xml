@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SCCVotes" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/scc_green</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorPrimaryContainer">@color/scc_mint</item>
+        <item name="colorOnPrimaryContainer">@color/scc_green</item>
+        <item name="colorSecondary">@color/scc_gold</item>
+        <item name="colorOnSecondary">@color/text_primary</item>
+        <item name="colorSecondaryContainer">@color/scc_gold_tint</item>
+        <item name="colorOnSecondaryContainer">@color/scc_gold_dark</item>
+        <item name="colorSurface">@color/surface_white</item>
+        <item name="android:colorBackground">@color/bg_screen</item>
+        <item name="colorError">@color/danger_red</item>
+        <item name="android:statusBarColor">@color/scc_green</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="SCCBottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/scc_mint</item>
+    </style>
+</resources>
