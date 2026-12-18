@@ -116,10 +116,10 @@ public class SqliteHelper extends SQLiteOpenHelper {
         long now = System.currentTimeMillis();
 
         // Seed Admin & Voter demo accounts
-        insertUserRaw(db, "u-admin-1", "SCC Election Officer", "admin@scc.edu.ph",
-                PasswordUtils.sha256("admin123"), "admin", "email");
-        insertUserRaw(db, "u-voter-1", "Jamie Reyes", "jamie.reyes@scc.edu.ph",
-                PasswordUtils.sha256("voter123"), "voter", "email");
+        insertUserRaw(db, "u-admin-1", "SCC Election Officer", "scc.admin@gmail.com",
+                PasswordUtils.sha256("admin1234"), "admin", "email");
+        insertUserRaw(db, "u-voter-1", "Gerald Quinto", "gerald.quinto@scc.edu.ph",
+                PasswordUtils.sha256("voter1234"), "voter", "email");
 
         // 1. LIVE Election: SCC Student Council 2026 (results sealed until Admin releases)
         String liveId = "el-scc-2026";

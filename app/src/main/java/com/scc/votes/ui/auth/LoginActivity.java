@@ -63,15 +63,15 @@ public class LoginActivity extends AppCompatActivity {
                 startActivity(new Intent(this, RegisterActivity.class)));
 
         findViewById(R.id.btnFillVoter).setOnClickListener(v -> {
-            etEmail.setText("jamie.reyes@scc.edu.ph");
-            etPassword.setText("voter123");
+            etEmail.setText("gerald.quinto@scc.edu.ph");
+            etPassword.setText("voter1234");
             tilEmail.setError(null);
             tilPassword.setError(null);
         });
 
         findViewById(R.id.btnFillAdmin).setOnClickListener(v -> {
-            etEmail.setText("admin@scc.edu.ph");
-            etPassword.setText("admin123");
+            etEmail.setText("scc.admin@gmail.com");
+            etPassword.setText("admin1234");
             tilEmail.setError(null);
             tilPassword.setError(null);
         });
@@ -159,14 +159,14 @@ public class LoginActivity extends AppCompatActivity {
         } else {
             // Demo Google OAuth picker when GOOGLE_WEB_CLIENT_ID is not yet set in local.properties
             String[] demoGoogleAccounts = {
-                    "Jamie Reyes (jamie.reyes@scc.edu.ph)",
+                    "Gerald Quinto (gerald.quinto@scc.edu.ph)",
                     "Carlos Mendoza (carlos.mendoza@scc.edu.ph)"
             };
             new AlertDialog.Builder(this)
                     .setTitle("Continue with Google (Demo)")
                     .setItems(demoGoogleAccounts, (dialog, which) -> {
-                        String name = which == 0 ? "Jamie Reyes" : "Carlos Mendoza";
-                        String email = which == 0 ? "jamie.reyes@scc.edu.ph" : "carlos.mendoza@scc.edu.ph";
+                        String name = which == 0 ? "Gerald Quinto" : "Carlos Mendoza";
+                        String email = which == 0 ? "gerald.quinto@scc.edu.ph" : "carlos.mendoza@scc.edu.ph";
                         authRepo.signInWithGoogle(null, name, email, new AuthRepository.AuthCallback() {
                             @Override
                             public void onSuccess(User user) {
