@@ -145,7 +145,7 @@ public class EditDraftActivity extends AppCompatActivity {
             addCategoryCard("President", null);
         }
 
-        findViewById(R.id.btnAddCategory).setOnClickListener(v -> addCategoryCard("", null));
+        // Positions are added via the unified custom input & quick preset chips above
         findViewById(R.id.btnSaveDraft).setOnClickListener(v -> saveElection(false));
         findViewById(R.id.btnPublishLock).setOnClickListener(v -> {
             Election built = buildAndValidateElection(Election.STATUS_LIVE);
@@ -379,7 +379,7 @@ public class EditDraftActivity extends AppCompatActivity {
         View btnPub = findViewById(R.id.btnPublishLock);
         btnSave.setEnabled(false);
         btnPub.setEnabled(false);
-        Toast.makeText(this, published ? "Publishing to cloud..." : "Saving draft...", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, published ? "Publishing election..." : "Saving draft...", Toast.LENGTH_SHORT).show();
 
         repo.saveDraftElectionAsync(e, (localSaved, cloudSynced, message) -> {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();

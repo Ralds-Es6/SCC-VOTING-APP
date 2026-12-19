@@ -1,12 +1,16 @@
 package com.scc.votes.ui.auth;
 
 import android.content.Intent;
+import android.net.ConnectivityManager;
 import android.os.Bundle;
-import android.widget.Toast;
+import android.util.Log;
+import android.view.View;
+import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.credentials.Credential;
 import androidx.credentials.CredentialManager;
 import androidx.credentials.CredentialManagerCallback;
@@ -15,7 +19,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialException;
 
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.textfield.TextInputEditText;
@@ -25,6 +29,9 @@ import com.scc.votes.R;
 import com.scc.votes.data.repository.AuthRepository;
 import com.scc.votes.model.User;
 import com.scc.votes.ui.main.MainActivity;
+import com.scc.votes.utils.AppNotifier;
+import com.scc.votes.utils.ButtonLoadingHelper;
+import com.scc.votes.utils.NetworkUtils;
 import com.scc.votes.utils.SessionManager;
 import com.scc.votes.utils.ValidationUtils;
 
@@ -34,7 +41,9 @@ public class LoginActivity extends AppCompatActivity {
     private TextInputLayout tilEmail, tilPassword;
     private TextInputEditText etEmail, etPassword;
     private MaterialButton btnSignIn, btnGoogleSignIn;
+    private View offlineBanner;
     private AuthRepository authRepo;
+    private ConnectivityManager.NetworkCallback networkCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -42,7 +51,7 @@ public class LoginActivity extends AppCompatActivity {
 
         SessionManager session = new SessionManager(this);
         if (session.isLoggedIn()) {
-            openMain();
+            openMain(null);
             return;
         }
 
@@ -55,6 +64,17 @@ public class LoginActivity extends AppCompatActivity {
         etPassword = findViewById(R.id.etPassword);
         btnSignIn = findViewById(R.id.btnSignIn);
         btnGoogleSignIn = findViewById(R.id.btnGoogleSignIn);
+        offlineBanner = findViewById(R.id.offlineBanner);
+
+        if (offlineBanner != null) {
+            TextView tvTitle = offlineBanner.findViewById(R.id.tvBannerTitle);
+            TextView tvSub = offlineBanner.findViewById(R.id.tvBannerSubtitle);
+            if (tvTitle != null) tvTitle.setText("You're offline");
+            if (tvSub != null) tvSub.setText("You can still sign in with a previously used email. Internet is required for Google Sign-In or new accounts.");
+        }
+
+        updateOfflineBanner(NetworkUtils.isOnline(this));
+        networkCallback = NetworkUtils.registerNetworkListener(this, this::updateOfflineBanner);
 
         btnSignIn.setOnClickListener(v -> attemptLogin());
         btnGoogleSignIn.setOnClickListener(v -> startGoogleSignIn());
@@ -77,6 +97,24 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateOfflineBanner(NetworkUtils.isOnline(this));
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        NetworkUtils.unregisterNetworkListener(this, networkCallback);
+    }
+
+    private void updateOfflineBanner(boolean isOnline) {
+        if (offlineBanner == null) return;
+        boolean needsCloud = BuildConfig.SUPABASE_URL != null && !BuildConfig.SUPABASE_URL.isEmpty();
+        offlineBanner.setVisibility((needsCloud && !isOnline) ? View.VISIBLE : View.GONE);
+    }
+
     private void attemptLogin() {
         String email = etEmail.getText() != null ? etEmail.getText().toString().trim() : "";
         String password = etPassword.getText() != null ? etPassword.getText().toString() : "";
@@ -89,35 +127,43 @@ public class LoginActivity extends AppCompatActivity {
 
         if (emailErr != null || passErr != null) return;
 
-        btnSignIn.setEnabled(false);
-        btnSignIn.setText("Signing in...");
+        ButtonLoadingHelper.start(btnSignIn, "Signing in...",
+                ContextCompat.getColor(this, R.color.white));
 
         authRepo.login(email, password, new AuthRepository.AuthCallback() {
             @Override
             public void onSuccess(User user) {
-                Toast.makeText(LoginActivity.this, "Welcome, " + user.fullName + "!", Toast.LENGTH_SHORT).show();
-                openMain();
+                ButtonLoadingHelper.finish(btnSignIn, () ->
+                        openMain("Welcome back, " + user.fullName + "!"));
             }
 
             @Override
             public void onError(String message) {
-                btnSignIn.setEnabled(true);
-                btnSignIn.setText("Sign In");
-                tilPassword.setError(message);
+                ButtonLoadingHelper.finish(btnSignIn, () ->
+                        AppNotifier.error(LoginActivity.this, "Sign-In Failed", message));
             }
         });
     }
 
     private void startGoogleSignIn() {
+        boolean needsCloud = BuildConfig.SUPABASE_URL != null && !BuildConfig.SUPABASE_URL.isEmpty();
+        if (needsCloud && !NetworkUtils.isOnline(this)) {
+            updateOfflineBanner(false);
+            AppNotifier.pulseBanner(offlineBanner);
+            return;
+        }
+
         if (BuildConfig.GOOGLE_WEB_CLIENT_ID != null && !BuildConfig.GOOGLE_WEB_CLIENT_ID.isEmpty()) {
+            ButtonLoadingHelper.start(btnGoogleSignIn, "Connecting to Google...",
+                    ContextCompat.getColor(this, R.color.scc_green));
+
             CredentialManager credentialManager = CredentialManager.create(this);
-            GetGoogleIdOption googleIdOption = new GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                    .build();
+            GetSignInWithGoogleOption googleOption = new GetSignInWithGoogleOption.Builder(
+                    BuildConfig.GOOGLE_WEB_CLIENT_ID
+            ).build();
 
             GetCredentialRequest request = new GetCredentialRequest.Builder()
-                    .addCredentialOption(googleIdOption)
+                    .addCredentialOption(googleOption)
                     .build();
 
             credentialManager.getCredentialAsync(
@@ -132,6 +178,8 @@ public class LoginActivity extends AppCompatActivity {
                             if (cred instanceof CustomCredential
                                     && GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL.equals(cred.getType())) {
                                 GoogleIdTokenCredential googleCred = GoogleIdTokenCredential.createFrom(cred.getData());
+                                Log.d("SCC_GOOGLE_AUTH", "Got Google ID token for " + googleCred.getId());
+                                runOnUiThread(() -> ButtonLoadingHelper.updateText(btnGoogleSignIn, "Signing in..."));
                                 authRepo.signInWithGoogle(
                                         googleCred.getIdToken(),
                                         googleCred.getDisplayName(),
@@ -139,21 +187,30 @@ public class LoginActivity extends AppCompatActivity {
                                         new AuthRepository.AuthCallback() {
                                             @Override
                                             public void onSuccess(User user) {
-                                                openMain();
+                                                ButtonLoadingHelper.finish(btnGoogleSignIn, () ->
+                                                        openMain("Signed in with Google as " + user.fullName));
                                             }
 
                                             @Override
                                             public void onError(String message) {
-                                                Toast.makeText(LoginActivity.this, message, Toast.LENGTH_LONG).show();
+                                                Log.e("SCC_GOOGLE_AUTH", "Supabase Google sign-in error: " + message);
+                                                ButtonLoadingHelper.finish(btnGoogleSignIn, () ->
+                                                        AppNotifier.error(LoginActivity.this, "Google Sign-In Failed", message));
                                             }
                                         });
+                            } else {
+                                runOnUiThread(() -> ButtonLoadingHelper.finish(btnGoogleSignIn, () ->
+                                        AppNotifier.error(LoginActivity.this, "Google Sign-In Failed", "Couldn't complete Google Sign-In. Please try again.")));
                             }
                         }
 
                         @Override
                         public void onError(@NonNull GetCredentialException e) {
-                            runOnUiThread(() -> Toast.makeText(LoginActivity.this,
-                                    "Google Sign-In cancelled: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                            Log.e("SCC_GOOGLE_AUTH", "Credential Manager error: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+                            runOnUiThread(() -> {
+                                ButtonLoadingHelper.restore(btnGoogleSignIn);
+                                AppNotifier.warning(LoginActivity.this, "Google Sign-In Cancelled", e.getMessage());
+                            });
                         }
                     });
         } else {
@@ -170,13 +227,12 @@ public class LoginActivity extends AppCompatActivity {
                         authRepo.signInWithGoogle(null, name, email, new AuthRepository.AuthCallback() {
                             @Override
                             public void onSuccess(User user) {
-                                Toast.makeText(LoginActivity.this, "Signed in with Google as " + user.fullName, Toast.LENGTH_SHORT).show();
-                                openMain();
+                                openMain("Signed in with Google as " + user.fullName);
                             }
 
                             @Override
                             public void onError(String message) {
-                                Toast.makeText(LoginActivity.this, message, Toast.LENGTH_SHORT).show();
+                                AppNotifier.error(LoginActivity.this, "Sign-In Failed", message);
                             }
                         });
                     })
@@ -185,8 +241,11 @@ public class LoginActivity extends AppCompatActivity {
         }
     }
 
-    private void openMain() {
+    private void openMain(String welcomeMessage) {
         Intent intent = new Intent(this, MainActivity.class);
+        if (welcomeMessage != null && !welcomeMessage.isEmpty()) {
+            intent.putExtra(MainActivity.EXTRA_WELCOME_MESSAGE, welcomeMessage);
+        }
         intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();

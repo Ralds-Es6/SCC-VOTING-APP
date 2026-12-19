@@ -46,7 +46,7 @@
         android:background="@color/surface_white"
         android:clipToPadding="false"
         android:paddingHorizontal="14dp"
-        android:paddingVertical="10dp"
+        android:paddingVertical="7dp"
         android:scrollbars="none">
 
         <LinearLayout

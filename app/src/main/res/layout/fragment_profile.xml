@@ -218,7 +218,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:letterSpacing="0.06"
-                        android:text="PENDING SYNC"
+                        android:text="PENDING VOTES"
                         android:textColor="@color/scc_gold_dark"
                         android:textSize="10sp"
                         android:textStyle="bold" />
@@ -242,7 +242,7 @@
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="8dp"
                 android:letterSpacing="0.08"
-                android:text="SYNC &amp; COMPLIANCE"
+                android:text="STATUS &amp; ELECTION RULES"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -282,9 +282,10 @@
                         android:orientation="vertical">
 
                         <TextView
+                            android:id="@+id/tvSyncCardTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Cloud Sync"
+                            android:text="Offline Vote Sync"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -318,7 +319,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="No votes are waiting to sync."
+                    android:text="Everything is up to date."
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -337,7 +338,7 @@
                     android:id="@+id/tvRoleNoticeTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Offline Vote Queue &amp; Privacy"
+                    android:text="Offline Voting &amp; Privacy"
                     android:textColor="@color/scc_green"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -347,7 +348,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Votes cast offline are stored securely in SQLite and synced automatically when online. Official tallies stay sealed until released by the Admin."
+                    android:text="Votes cast without internet are saved safely on your device and submitted automatically once you're back online. Official tallies stay sealed until released by the Admin."
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
             </LinearLayout>

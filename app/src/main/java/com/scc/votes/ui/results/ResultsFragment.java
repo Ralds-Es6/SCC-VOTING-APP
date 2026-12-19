@@ -83,7 +83,7 @@ public class ResultsFragment extends Fragment {
         }
 
         if (currentUser != null && currentUser.isAdmin()) {
-            tvResultsTopTitle.setText("Vote Tallies (Admin)");
+            tvResultsTopTitle.setText("Official Tallies");
         }
 
         tabLayoutCategories.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -284,6 +284,10 @@ public class ResultsFragment extends Fragment {
         containerSections.addView(card);
     }
 
+    private String formatVotes(int count) {
+        return count == 1 ? "1 vote" : count + " votes";
+    }
+
     private void renderResultsSections() {
         containerSections.removeAllViews();
         float dp = getResources().getDisplayMetrics().density;
@@ -293,51 +297,89 @@ public class ResultsFragment extends Fragment {
                 continue;
             }
 
+            // Distinct Elevated Block per Position Category
+            MaterialCardView categoryBlock = new MaterialCardView(requireContext());
+            categoryBlock.setRadius(16 * dp);
+            categoryBlock.setCardElevation(2 * dp);
+            categoryBlock.setStrokeWidth((int) (1.2f * dp));
+            categoryBlock.setStrokeColor(ContextCompat.getColor(requireContext(), R.color.scc_mint_border));
+            categoryBlock.setCardBackgroundColor(ContextCompat.getColor(requireContext(), R.color.surface_white));
+            LinearLayout.LayoutParams blockLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            blockLp.topMargin = (int) (4 * dp);
+            blockLp.bottomMargin = (int) (16 * dp);
+            categoryBlock.setLayoutParams(blockLp);
+
+            LinearLayout blockContent = new LinearLayout(requireContext());
+            blockContent.setOrientation(LinearLayout.VERTICAL);
+
+            // Distinct Full-Width Mint Header Strip for the Category Block
             LinearLayout headerRow = new LinearLayout(requireContext());
             headerRow.setOrientation(LinearLayout.HORIZONTAL);
             headerRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            hLp.topMargin = (int) (10 * dp);
-            hLp.bottomMargin = (int) (8 * dp);
-            headerRow.setLayoutParams(hLp);
+            headerRow.setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.scc_mint));
+            headerRow.setPadding((int) (14 * dp), (int) (11 * dp), (int) (14 * dp), (int) (11 * dp));
 
             TextView tvHeader = new TextView(requireContext());
             tvHeader.setText(cat.name.toUpperCase());
             tvHeader.setTextSize(13f);
             tvHeader.setLetterSpacing(0.06f);
             tvHeader.setTypeface(null, Typeface.BOLD);
-            tvHeader.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_primary));
+            tvHeader.setTextColor(ContextCompat.getColor(requireContext(), R.color.scc_green));
             tvHeader.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             TextView tvVotesPill = new TextView(requireContext());
-            tvVotesPill.setText(cat.totalVotes + " votes");
+            tvVotesPill.setText(formatVotes(cat.totalVotes));
             tvVotesPill.setTextSize(11f);
             tvVotesPill.setTypeface(null, Typeface.BOLD);
-            tvVotesPill.setBackgroundResource(R.drawable.bg_pill_gray);
-            tvVotesPill.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
-            tvVotesPill.setPadding((int) (9 * dp), (int) (3 * dp), (int) (9 * dp), (int) (3 * dp));
+            tvVotesPill.setBackgroundResource(R.drawable.bg_card_default);
+            tvVotesPill.setTextColor(ContextCompat.getColor(requireContext(), R.color.scc_green));
+            tvVotesPill.setPadding((int) (10 * dp), (int) (3 * dp), (int) (10 * dp), (int) (3 * dp));
 
             headerRow.addView(tvHeader);
             headerRow.addView(tvVotesPill);
-            containerSections.addView(headerRow);
+            blockContent.addView(headerRow);
+
+            // Candidates List Container inside the Category Block
+            LinearLayout candidatesWrap = new LinearLayout(requireContext());
+            candidatesWrap.setOrientation(LinearLayout.VERTICAL);
+            int wrapPad = (int) (12 * dp);
+            candidatesWrap.setPadding(wrapPad, wrapPad, wrapPad, wrapPad);
 
             List<Candidate> sorted = new ArrayList<>(cat.candidates);
             Collections.sort(sorted, (a, b) -> Integer.compare(b.voteCount, a.voteCount));
 
             int rank = 1;
-            for (Candidate cand : sorted) {
+            for (int i = 0; i < sorted.size(); i++) {
+                Candidate cand = sorted.get(i);
                 boolean isLeading = (rank == 1 && cand.voteCount > 0);
                 int pct = cat.totalVotes > 0 ? Math.round((cand.voteCount * 100f) / cat.totalVotes) : 0;
 
+                if (i > 0 && !isLeading) {
+                    View divider = new View(requireContext());
+                    divider.setBackgroundColor(ContextCompat.getColor(requireContext(), R.color.border_subtle));
+                    LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, (int) (1 * dp));
+                    divLp.topMargin = (int) (6 * dp);
+                    divLp.bottomMargin = (int) (10 * dp);
+                    divider.setLayoutParams(divLp);
+                    candidatesWrap.addView(divider);
+                }
+
                 LinearLayout card = new LinearLayout(requireContext());
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setBackgroundResource(isLeading ? R.drawable.bg_card_leading : R.drawable.bg_card_default);
-                int pad = (int) (13 * dp);
-                card.setPadding(pad, pad, pad, pad);
+                if (isLeading) {
+                    card.setBackgroundResource(R.drawable.bg_card_leading);
+                    int pad = (int) (12 * dp);
+                    card.setPadding(pad, pad, pad, pad);
+                } else {
+                    card.setPadding((int) (4 * dp), (int) (2 * dp), (int) (4 * dp), (int) (4 * dp));
+                }
                 LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                cardLp.bottomMargin = (int) (8 * dp);
+                if (isLeading && i < sorted.size() - 1) {
+                    cardLp.bottomMargin = (int) (6 * dp);
+                }
                 card.setLayoutParams(cardLp);
 
                 // Flex Row: Circular Identity Photo + Name/Party + Rank/Stats
@@ -411,7 +453,7 @@ public class ResultsFragment extends Fragment {
                         isLeading ? R.color.scc_gold_dark : R.color.text_primary));
 
                 TextView tvCount = new TextView(requireContext());
-                tvCount.setText(cand.voteCount + " votes");
+                tvCount.setText(formatVotes(cand.voteCount));
                 tvCount.setTextSize(11f);
                 tvCount.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
 
@@ -446,14 +488,18 @@ public class ResultsFragment extends Fragment {
                 bar.setProgressBackgroundTintList(ColorStateList.valueOf(
                         ContextCompat.getColor(requireContext(), R.color.border_subtle)));
                 LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, (int) (7 * dp));
+                        ViewGroup.LayoutParams.MATCH_PARENT, (int) (6 * dp));
                 barLp.topMargin = (int) (8 * dp);
                 bar.setLayoutParams(barLp);
 
                 card.addView(bar);
-                containerSections.addView(card);
+                candidatesWrap.addView(card);
                 rank++;
             }
+
+            blockContent.addView(candidatesWrap);
+            categoryBlock.addView(blockContent);
+            containerSections.addView(categoryBlock);
         }
     }
 }

@@ -263,7 +263,7 @@ public class SqliteHelper extends SQLiteOpenHelper {
     }
 
     public User authenticateLocalUser(String email, String rawPassword) {
-        SQLiteDatabase db = getReadableDatabase();
+        SQLiteDatabase db = getWritableDatabase();
         String normalizedEmail = email.trim().toLowerCase();
         String expectedHash = PasswordUtils.sha256(rawPassword);
         try (Cursor c = db.rawQuery(
@@ -271,6 +271,15 @@ public class SqliteHelper extends SQLiteOpenHelper {
                 new String[]{normalizedEmail, expectedHash})) {
             if (c.moveToFirst()) {
                 return new User(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4));
+            }
+        }
+        // Repair built-in demo accounts if a previous online login overwrote password_hash with OAUTH_VERIFIED
+        boolean isDemoAdmin = "scc.admin@gmail.com".equals(normalizedEmail) && "admin1234".equals(rawPassword);
+        boolean isDemoVoter = "gerald.quinto@scc.edu.ph".equals(normalizedEmail) && "voter1234".equals(rawPassword);
+        if (isDemoAdmin || isDemoVoter) {
+            User existing = findUserByEmail(normalizedEmail);
+            if (existing != null) {
+                return upsertVerifiedEmailUser(existing.id, existing.fullName, normalizedEmail, rawPassword, existing.role);
             }
         }
         return null;
@@ -291,6 +300,23 @@ public class SqliteHelper extends SQLiteOpenHelper {
         cv.put("auth_provider", provider);
         db.insertWithOnConflict("users", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
         return new User(finalId, fullName, normalizedEmail, finalRole, provider);
+    }
+
+    public User upsertVerifiedEmailUser(String id, String fullName, String email, String rawPassword, String role) {
+        SQLiteDatabase db = getWritableDatabase();
+        String normalizedEmail = email.trim().toLowerCase();
+        User existing = findUserByEmail(normalizedEmail);
+        String finalRole = (role != null && !role.isEmpty()) ? role : (existing != null ? existing.role : "voter");
+        String finalId = (id != null && !id.isEmpty()) ? id : (existing != null ? existing.id : UUID.randomUUID().toString());
+        ContentValues cv = new ContentValues();
+        cv.put("id", finalId);
+        cv.put("full_name", fullName);
+        cv.put("email", normalizedEmail);
+        cv.put("password_hash", PasswordUtils.sha256(rawPassword));
+        cv.put("role", finalRole);
+        cv.put("auth_provider", "email");
+        db.insertWithOnConflict("users", null, cv, SQLiteDatabase.CONFLICT_REPLACE);
+        return new User(finalId, fullName, normalizedEmail, finalRole, "email");
     }
 
     public User findUserByEmail(String email) {

@@ -35,42 +35,55 @@ public class AuthRepository {
 
     public void login(String email, String password, AuthCallback callback) {
         executor.execute(() -> {
-            String remoteError = null;
             if (supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
                 SupabaseClient.AuthResult remote = supabase.signInWithEmail(email, password);
                 if (remote.success && remote.user != null) {
-                    User saved = db.upsertOAuthUser(remote.user.id, remote.user.fullName,
-                            remote.user.email, remote.user.role, "email");
+                    User saved = db.upsertVerifiedEmailUser(remote.user.id, remote.user.fullName,
+                            remote.user.email, password, remote.user.role);
                     session.saveSession(saved, remote.accessToken);
                     mainHandler.post(() -> callback.onSuccess(saved));
                     return;
                 }
-                remoteError = remote.errorMessage;
+                final String finalMsg = (remote.errorMessage != null && !remote.errorMessage.isEmpty())
+                        ? remote.errorMessage : "Invalid email or password.";
+                mainHandler.post(() -> callback.onError(finalMsg));
+                return;
             }
-            // Local SQLite fallback (for offline mode or built-in local demo accounts)
+            // Offline login using previously signed-in (or seeded) device account
             User localUser = db.authenticateLocalUser(email, password);
             if (localUser != null) {
                 session.saveSession(localUser, "");
                 mainHandler.post(() -> callback.onSuccess(localUser));
+            } else if (supabase.isConfigured()) {
+                mainHandler.post(() -> callback.onError(
+                        "No saved account found offline for this email. Connect to the internet to sign in."));
             } else {
-                final String finalMsg = (remoteError != null && !remoteError.isEmpty())
-                        ? remoteError : "Invalid email or password.";
-                mainHandler.post(() -> callback.onError(finalMsg));
+                mainHandler.post(() -> callback.onError("Invalid email or password."));
             }
         });
     }
 
     public void register(String fullName, String email, String password, AuthCallback callback) {
         executor.execute(() -> {
-            if (supabase.isConfigured() && NetworkUtils.isOnline(appContext)) {
+            if (supabase.isConfigured()) {
+                if (!NetworkUtils.isOnline(appContext)) {
+                    mainHandler.post(() -> callback.onError(
+                            "You're offline. Internet connection is required to create an account."));
+                    return;
+                }
                 SupabaseClient.AuthResult remote = supabase.signUpWithEmail(fullName, email, password);
                 if (remote.success && remote.user != null) {
-                    User saved = db.upsertOAuthUser(remote.user.id, fullName, email, "voter", "email");
+                    User saved = db.upsertVerifiedEmailUser(remote.user.id, fullName, email, password, "voter");
                     session.saveSession(saved, remote.accessToken);
                     mainHandler.post(() -> callback.onSuccess(saved));
                     return;
                 }
+                final String finalMsg = (remote.errorMessage != null && !remote.errorMessage.isEmpty())
+                        ? remote.errorMessage : "Could not create account. Please try again.";
+                mainHandler.post(() -> callback.onError(finalMsg));
+                return;
             }
+            // Local SQLite fallback only when SUPABASE_URL is not configured (offline demo build)
             User created = db.registerLocalUser(fullName, email, password, "voter");
             if (created != null) {
                 session.saveSession(created, "");
@@ -83,17 +96,28 @@ public class AuthRepository {
 
     public void signInWithGoogle(String idToken, String displayName, String email, AuthCallback callback) {
         executor.execute(() -> {
-            if (supabase.isConfigured() && NetworkUtils.isOnline(appContext) && idToken != null && !idToken.isEmpty()) {
-                SupabaseClient.AuthResult remote = supabase.signInWithGoogleIdToken(idToken);
-                if (remote.success && remote.user != null) {
-                    User saved = db.upsertOAuthUser(remote.user.id, remote.user.fullName,
-                            remote.user.email, remote.user.role, "google");
-                    session.saveSession(saved, remote.accessToken);
-                    mainHandler.post(() -> callback.onSuccess(saved));
+            if (supabase.isConfigured()) {
+                if (!NetworkUtils.isOnline(appContext)) {
+                    mainHandler.post(() -> callback.onError(
+                            "You're offline. Connect to Wi-Fi or mobile data to sign in with Google."));
+                    return;
+                }
+                if (idToken != null && !idToken.isEmpty()) {
+                    SupabaseClient.AuthResult remote = supabase.signInWithGoogleIdToken(idToken);
+                    if (remote.success && remote.user != null) {
+                        User saved = db.upsertOAuthUser(remote.user.id, remote.user.fullName,
+                                remote.user.email, remote.user.role, "google");
+                        session.saveSession(saved, remote.accessToken);
+                        mainHandler.post(() -> callback.onSuccess(saved));
+                        return;
+                    }
+                    final String err = (remote.errorMessage != null && !remote.errorMessage.isEmpty())
+                            ? remote.errorMessage : "Couldn't complete Google Sign-In. Please try again.";
+                    mainHandler.post(() -> callback.onError(err));
                     return;
                 }
             }
-            // Fallback local Google profile upsert when testing offline or before Supabase keys are added
+            // Fallback local Google profile upsert only when Supabase is not configured (demo mode)
             String safeName = (displayName != null && !displayName.trim().isEmpty()) ? displayName : "SCC Google Voter";
             String safeEmail = (email != null && !email.trim().isEmpty()) ? email : "google.voter@scc.edu.ph";
             User saved = db.upsertOAuthUser(null, safeName, safeEmail, "voter", "google");

@@ -107,7 +107,7 @@ public class ElectionRepository {
                 boolean pushed = supabase.pushVotes(saved, session.getAccessToken());
                 if (pushed) {
                     for (VoteRecord v : saved) db.markVoteSynced(v.id);
-                    mainHandler.post(() -> callback.onResult(true, true, "Official ballot cast and synced to cloud!"));
+                    mainHandler.post(() -> callback.onResult(true, true, "Official ballot submitted!"));
                     return;
                 }
             }
@@ -118,7 +118,7 @@ public class ElectionRepository {
                 mainHandler.post(() -> callback.onResult(true, true, "Official ballot recorded!"));
             } else {
                 mainHandler.post(() -> callback.onResult(true, false,
-                        "Saved offline! Your ballot will auto-sync when connection returns."));
+                        "Ballot saved on your device — it will submit automatically when you're back online."));
             }
         });
     }
@@ -134,8 +134,8 @@ public class ElectionRepository {
 
             if (!NetworkUtils.isOnline(appContext)) {
                 String msg = pending.isEmpty()
-                        ? "Offline — showing cached local data."
-                        : "Offline — " + pending.size() + " vote(s) queued for sync.";
+                        ? "You're offline — showing saved election info."
+                        : "You're offline — " + pending.size() + " vote(s) saved and waiting to send.";
                 mainHandler.post(() -> callback.onComplete(false, pending.size(), msg));
                 return;
             }
@@ -144,8 +144,8 @@ public class ElectionRepository {
                 // Local SQLite demo mode (no Supabase JWT session) — do not wipe local data with cloud pull
                 for (VoteRecord v : pending) db.markVoteSynced(v.id);
                 String msg = !supabase.isConfigured()
-                        ? "Up to date (Local SQLite Demo Mode)."
-                        : "Local Demo Account — sign in with a registered Supabase account to sync online.";
+                        ? "Everything is up to date."
+                        : "Sign in with a registered account to submit votes online.";
                 mainHandler.post(() -> callback.onComplete(true, 0, msg));
                 return;
             }
@@ -166,13 +166,13 @@ public class ElectionRepository {
                 db.mergeCloudSnapshot(snap.elections, snap.votes);
                 final int finalRem = remaining;
                 String msg = finalRem == 0
-                        ? "Synced with Supabase Cloud!"
-                        : "Cloud refreshed (" + finalRem + " vote(s) still pending).";
+                        ? "Everything is up to date!"
+                        : "Updated (" + finalRem + " vote(s) still waiting to send).";
                 mainHandler.post(() -> callback.onComplete(true, finalRem, msg));
             } else {
                 final int finalRem = remaining;
                 mainHandler.post(() -> callback.onComplete(false, finalRem,
-                        "Could not reach Supabase. Showing cached local data."));
+                        "Couldn't connect right now. Showing saved election info."));
             }
         });
     }
@@ -217,8 +217,8 @@ public class ElectionRepository {
                 SupabaseClient.OpResult res = supabase.upsertElection(election, token);
                 if (res.success) {
                     String baseMsg = election.isLive()
-                            ? "Published, locked & synced to Supabase Cloud!"
-                            : "Draft saved & synced to Supabase Cloud!";
+                            ? "Election published and live!"
+                            : "Draft saved!";
                     if (photoUploadFailures > 0) {
                         baseMsg += " (" + photoUploadFailures + " photo upload failed)";
                     }
@@ -226,13 +226,13 @@ public class ElectionRepository {
                     mainHandler.post(() -> callback.onResult(true, true, finalMsg));
                 } else {
                     mainHandler.post(() -> callback.onResult(true, false,
-                            "Saved locally, cloud sync error: " + res.errorMessage));
+                            "Saved on device, but couldn't publish online: " + res.errorMessage));
                 }
             } else {
                 mainHandler.post(() -> callback.onResult(true, false,
                         election.isLive()
-                                ? "Election published locally!"
-                                : "Draft saved locally!"));
+                                ? "Election saved on device (offline)."
+                                : "Draft saved on device."));
             }
         });
     }

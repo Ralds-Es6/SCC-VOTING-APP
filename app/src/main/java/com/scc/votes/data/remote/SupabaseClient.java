@@ -153,7 +153,9 @@ public class SupabaseClient {
                 if (!resp.isSuccessful()) {
                     return new AuthResult(false, null, null, parseSupabaseError(raw, "Google sign-in failed."));
                 }
-                return parseAuthResponse(raw, "google");
+                AuthResult res = parseAuthResponse(raw, "google");
+                if (res.success && res.user != null) ensureProfileRow(res.user, res.accessToken);
+                return res;
             }
         } catch (Exception e) {
             return new AuthResult(false, null, null, e.getMessage());

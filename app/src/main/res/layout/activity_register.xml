@@ -48,6 +48,13 @@
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
+        <include
+            android:id="@+id/offlineBanner"
+            layout="@layout/view_status_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp" />
+
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/tilFullName"
             style="@style/Widget.Material3.TextInputLayout.OutlinedBox"

@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginBottom="10dp"
-    android:background="@drawable/bg_card_default"
+    android:background="@color/bg_screen"
     android:orientation="vertical"
     android:padding="12dp">
 
@@ -17,10 +17,10 @@
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardCandPhotoPicker"
-            android:layout_width="50dp"
-            android:layout_height="50dp"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
             app:cardBackgroundColor="@color/scc_mint"
-            app:cardCornerRadius="25dp"
+            app:cardCornerRadius="23dp"
             app:cardElevation="0dp"
             app:strokeColor="@color/scc_green"
             app:strokeWidth="1.5dp">
@@ -36,7 +36,7 @@
                     android:gravity="center"
                     android:text="C1"
                     android:textColor="@color/scc_green"
-                    android:textSize="14sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
                 <ImageView
@@ -73,7 +73,7 @@
                 android:background="@drawable/bg_pill_mint"
                 android:paddingHorizontal="9dp"
                 android:paddingVertical="3dp"
-                android:text="+ Add Identity Photo"
+                android:text="+ Add Photo"
                 android:textColor="@color/scc_green"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -98,6 +98,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
         android:hint="Candidate Full Name"
+        app:boxBackgroundColor="@color/surface_white"
         app:boxCornerRadiusBottomEnd="10dp"
         app:boxCornerRadiusBottomStart="10dp"
         app:boxCornerRadiusTopEnd="10dp"
@@ -118,6 +119,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:hint="Party / Tagline"
+        app:boxBackgroundColor="@color/surface_white"
         app:boxCornerRadiusBottomEnd="10dp"
         app:boxCornerRadiusBottomStart="10dp"
         app:boxCornerRadiusTopEnd="10dp"
@@ -135,7 +137,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <TextView

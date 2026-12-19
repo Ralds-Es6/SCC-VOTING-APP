@@ -6,7 +6,7 @@ A native **Java Android** mobile voting application built with **Material Design
 
 ## Download Android APK
 
-> **[Download SCC-VOTES-v1.2.1.apk (Direct Download — Live Online Sync)](https://github.com/Ralds-Es6/SCC-VOTING-APP/releases/latest/download/SCC-VOTES-v1.2.1.apk)**
+> **[Download SCC-VOTES-v1.3.0.apk (Direct Download — Google Auth + Live Online Sync)](https://github.com/Ralds-Es6/SCC-VOTING-APP/releases/latest/download/SCC-VOTES-v1.3.0.apk)**
 
 Or browse all releases on the [Releases Page](https://github.com/Ralds-Es6/SCC-VOTING-APP/releases).
 

@@ -64,7 +64,7 @@
             android:background="@drawable/bg_pill_mint"
             android:paddingHorizontal="9dp"
             android:paddingVertical="4dp"
-            android:text="• Synced"
+            android:text="• Online"
             android:textColor="@color/scc_green"
             android:textSize="11sp"
             android:textStyle="bold" />

@@ -22,6 +22,8 @@ import com.scc.votes.model.Candidate;
 import com.scc.votes.model.Election;
 import com.scc.votes.model.PositionCategory;
 import com.scc.votes.model.User;
+import com.scc.votes.utils.AppNotifier;
+import com.scc.votes.utils.ButtonLoadingHelper;
 import com.scc.votes.utils.CandidatePhotoHelper;
 import com.scc.votes.utils.SessionManager;
 
@@ -187,18 +189,17 @@ public class ReviewBallotActivity extends AppCompatActivity {
     }
 
     private void submitOfficialBallot() {
-        btnConfirmCast.setEnabled(false);
-        btnConfirmCast.setText("Submitting Official Ballot...");
+        ButtonLoadingHelper.start(btnConfirmCast, "Submitting Official Ballot...",
+                ContextCompat.getColor(this, R.color.white));
 
         repo.castOfficialBallot(election.id, currentUser.id, selections,
-                (success, syncedImmediately, message) -> {
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                (success, syncedImmediately, message) -> ButtonLoadingHelper.finish(btnConfirmCast, () -> {
                     if (success) {
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
                         finish();
                     } else {
-                        btnConfirmCast.setEnabled(true);
-                        btnConfirmCast.setText("Confirm & Cast Official Ballot");
+                        AppNotifier.error(this, "Ballot Not Cast", message);
                     }
-                });
+                }));
     }
 }

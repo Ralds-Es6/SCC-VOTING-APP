@@ -409,7 +409,7 @@ public class BallotFragment extends Fragment {
             tvSyncBadge.setBackgroundResource(R.drawable.bg_pill_gray);
             tvSyncBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary));
         } else {
-            tvSyncBadge.setText("• Synced");
+            tvSyncBadge.setText("• Online");
             tvSyncBadge.setBackgroundResource(R.drawable.bg_pill_mint);
             tvSyncBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.scc_green));
         }

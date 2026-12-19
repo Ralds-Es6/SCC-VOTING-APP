@@ -14,12 +14,17 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.scc.votes.R;
 import com.scc.votes.data.repository.ElectionRepository;
 import com.scc.votes.model.Election;
 import com.scc.votes.model.User;
 import com.scc.votes.ui.auth.LoginActivity;
+import com.scc.votes.ui.main.MainActivity;
+import com.scc.votes.utils.AppNotifier;
+import com.scc.votes.utils.ButtonLoadingHelper;
+import com.scc.votes.utils.NetworkUtils;
 import com.scc.votes.utils.SessionManager;
 
 import java.util.List;
@@ -60,8 +65,10 @@ public class ProfileFragment extends Fragment {
         tvProfileKpi2Label = view.findViewById(R.id.tvProfileKpi2Label);
         tvProfileKpi2Value = view.findViewById(R.id.tvProfileKpi2Value);
 
+        TextView tvSyncCardTitle = view.findViewById(R.id.tvSyncCardTitle);
         tvSyncStatusSub = view.findViewById(R.id.tvSyncStatusSub);
         tvSyncDetail = view.findViewById(R.id.tvSyncDetail);
+        MaterialButton btnSyncNow = view.findViewById(R.id.btnSyncNow);
 
         LinearLayout cardRoleNotice = view.findViewById(R.id.cardRoleNotice);
         TextView tvRoleNoticeTitle = view.findViewById(R.id.tvRoleNoticeTitle);
@@ -74,7 +81,7 @@ public class ProfileFragment extends Fragment {
             tvEmail.setText(user.email);
 
             boolean isGoogle = "google".equalsIgnoreCase(user.authProvider);
-            tvAuthBadge.setText(isGoogle ? "Google OAuth" : "SCC Email");
+            tvAuthBadge.setText(isGoogle ? "Google Account" : "SCC Email");
 
             if (user.isAdmin()) {
                 tvHeaderTitle.setText("Admin Profile");
@@ -99,6 +106,8 @@ public class ProfileFragment extends Fragment {
                 tvRoleNoticeBody.setText("Admin accounts manage elections, monitor tallies, and release official results. Voting is strictly disabled on Admin accounts to uphold election integrity.");
 
                 tvPrivilegeValue.setText("Manage & Release Only");
+                tvSyncCardTitle.setText("Election Data Sync");
+                btnSyncNow.setText("Refresh");
             } else {
                 tvHeaderTitle.setText("Student Voter Profile");
                 tvHeaderRoleChip.setText("Voter");
@@ -110,17 +119,36 @@ public class ProfileFragment extends Fragment {
                 tvRoleBadge.setTextColor(ContextCompat.getColor(requireContext(), R.color.scc_green));
 
                 tvProfileKpi1Label.setText("BALLOTS CAST");
-                tvProfileKpi2Label.setText("PENDING SYNC");
+                tvProfileKpi2Label.setText("PENDING VOTES");
 
                 tvPrivilegeValue.setText("1 Vote / Position");
+                tvSyncCardTitle.setText("Offline Vote Sync");
+                btnSyncNow.setText("Sync Now");
             }
         }
 
-        view.findViewById(R.id.btnSyncNow).setOnClickListener(v -> {
-            tvSyncStatusSub.setText("Syncing...");
+        btnSyncNow.setOnClickListener(v -> {
+            boolean isAdmin = user != null && user.isAdmin();
+            String busyLabel = isAdmin ? "Refreshing..." : "Syncing...";
+            tvSyncStatusSub.setText(busyLabel);
+            ButtonLoadingHelper.start(btnSyncNow, busyLabel,
+                    ContextCompat.getColor(requireContext(), R.color.scc_green));
             repo.syncPendingVotes((synced, remaining, message) -> {
-                Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
-                refreshStatsAndSync();
+                if (!isAdded()) return;
+                ButtonLoadingHelper.finish(btnSyncNow, () -> {
+                    if (!isAdded()) return;
+                    if (synced && remaining == 0) {
+                        AppNotifier.success(requireActivity(), isAdmin ? "Up to Date" : "Votes Synced", message);
+                    } else if (!NetworkUtils.isOnline(requireContext())) {
+                        AppNotifier.warning(requireActivity(), "You're Offline", message);
+                    } else {
+                        AppNotifier.info(requireActivity(), isAdmin ? "Election Data Sync" : "Offline Vote Sync", message);
+                    }
+                    refreshStatsAndSync();
+                    if (requireActivity() instanceof MainActivity) {
+                        ((MainActivity) requireActivity()).updateConnectionBanner(NetworkUtils.isOnline(requireContext()));
+                    }
+                });
             });
         });
 
@@ -156,14 +184,17 @@ public class ProfileFragment extends Fragment {
             tvProfileKpi2Value.setText(String.valueOf(pending));
         }
 
+        boolean isAdmin = user != null && user.isAdmin();
         if (pending == 0) {
-            tvSyncStatusSub.setText("Up to date");
+            tvSyncStatusSub.setText(isAdmin ? "Up to date" : "All votes synced");
             tvSyncStatusSub.setTextColor(ContextCompat.getColor(requireContext(), R.color.scc_green));
-            tvSyncDetail.setText("All local records are synced. (" + backendMode + ")");
+            tvSyncDetail.setText(isAdmin
+                    ? "Tap Refresh to load the latest elections and voter turnout."
+                    : "Voted offline? Tap Sync Now when online so your vote counts.");
         } else {
-            tvSyncStatusSub.setText(pending + " vote(s) pending sync");
+            tvSyncStatusSub.setText(pending + " vote(s) saved offline");
             tvSyncStatusSub.setTextColor(ContextCompat.getColor(requireContext(), R.color.scc_gold_dark));
-            tvSyncDetail.setText("Tap Sync Now when online to push queued votes. (" + backendMode + ")");
+            tvSyncDetail.setText("Tap Sync Now when online so your offline votes count.");
         }
     }
 }
